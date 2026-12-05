@@ -14,7 +14,7 @@
 
 ---
 
-ErenOS is a small Linux distribution I built from scratch for my Operating Systems course (May 2026). It boots a Linux 6.18.7 kernel with a BusyBox userland, shows its own welcome screen, asks for a login on the serial console, and ships five custom administration commands. The whole system was cross-compiled for **x86_64 on an ARM64 machine** (Apple M2), tested in QEMU and written to a USB drive that the UEFI boot manager recognizes as a boot device.
+ErenOS is a small Linux distribution I built from scratch for my Operating Systems course (May 2026). It boots a Linux 6.18.7 kernel with a BusyBox userland, shows its own welcome screen, asks for a login on the serial console, and ships five custom administration commands. On the kernel side it adds a new system call, a custom loadable module with a debug parameter, its own kernel release name and a working network driver. The whole system was cross-compiled for **x86_64 on an ARM64 machine** (Apple M2), tested in QEMU and written to a USB drive that the UEFI boot manager recognizes as a boot device.
 
 ## Highlights
 
@@ -25,9 +25,11 @@ ErenOS is a small Linux distribution I built from scratch for my Operating Syste
 | **Disk image** | `disk.img`, 300 MB (bootloader + kernel + rootfs) |
 | **Build** | about 35 minutes with `make -j$(nproc)` |
 | **Cross-architecture** | ARM64 host (Ubuntu 24.04 in VirtualBox on Apple M2) → x86_64 target |
+| **Kernel changes** | new system call `hello_kernel()` (no. 548), module `eren_module.ko` with `eren_debug`, release `6.18.7-ErenOS`, Intel e1000 network driver |
 | **Customization** | rootfs overlay: `inittab`, boot welcome script, `/bin/sh` fix, 5 commands |
 | **Hardware test** | `disk.img` flashed with `dd` to a Kingston DataTraveler 3.0, listed by the UEFI Boot Manager |
-| **Problems solved** | 6 real build and deployment issues, documented below |
+| **Problems solved** | 7 build and deployment errors, documented below |
+| **Report** | 11-section engineering report that lets another engineer rebuild the system from scratch |
 
 ## Build environment
 
@@ -65,6 +67,7 @@ ErenOS/
 ├── build.sh                        full build: defconfig + ErenOS settings + overlay
 ├── run-qemu.sh                     boots the result in QEMU
 ├── configs/erenos.fragment         ErenOS Buildroot settings
+├── configs/linux-erenos.fragment   ErenOS kernel options (release name, modules, e1000, PCI)
 └── board/eren/myos/rootfs-overlay/ copied into the target filesystem at build time
     ├── etc/inittab                 boot sequence and consoles
     ├── etc/init.d/S99welcome       welcome banner at boot
@@ -117,7 +120,19 @@ Five shell tools in `/usr/bin`, callable from anywhere:
 | `sysinfo` | OS, kernel, architecture, CPU model, RAM | `uname -r`, `uname -m`, `/proc/cpuinfo`, `free` |
 | `safe-reboot` | reboots after 5 seconds | gives time to cancel with `Ctrl+C` |
 
-### 5. Build and run
+### 5. Kernel-level work (`make linux-menuconfig`)
+
+| Task | What I did | How it is checked |
+|------|------------|-------------------|
+| New system call | added `hello_kernel()` as system call **548**; it returns `Hello from kernel` | called from user space by its number |
+| Boot banner | `General setup → Local version` = `-ErenOS` (`CONFIG_LOCALVERSION`) | `uname -r` prints `6.18.7-ErenOS` |
+| Kernel module | `eren_module.ko` prints a message when it is loaded | `insmod`, then `dmesg` |
+| Kernel parameter | `eren_debug`, a debug parameter of the module | `insmod eren_module.ko eren_debug=1` |
+| Network driver | Intel e1000 / e1000e, PHY and MII support and PCI, built in (`*`), not as modules | `ip a` shows `eth0`, `ping -c 3 8.8.8.8` succeeds |
+
+The first boot printed `Starting network: timeout!`: QEMU emulated a network card, but the kernel had no driver for it. Enabling the e1000 driver alone was not enough; the interface only appeared after PHY and MII support were enabled too. The kernel options are in [`configs/linux-erenos.fragment`](configs/linux-erenos.fragment). The source of the system call patch and of the module is documented in the project report and is not part of this repository.
+
+### 6. Build and run
 
 ```bash
 make -j$(nproc) 2>&1 | tee ~/build.log
@@ -130,10 +145,21 @@ qemu-system-x86_64 \
   -kernel output/images/bzImage \
   -drive file=output/images/rootfs.ext2,format=raw \
   -append "root=/dev/sda console=ttyS0" \
+  -netdev user,id=net0 -device e1000,netdev=net0 \
   -nographic -m 256
 ```
 
-### 6. Writing to a USB drive
+Inside ErenOS:
+
+```sh
+uname -r            # 6.18.7-ErenOS
+ip a                # eth0 is listed
+ping -c 3 8.8.8.8   # network works
+ps                  # PID 1 is BusyBox init
+ls /etc/init.d      # S01syslogd, S02klogd, S40network, ..., S99welcome
+```
+
+### 7. Writing to a USB drive
 
 ```bash
 sudo dd if=output/images/disk.img of=/dev/sdb bs=1M status=progress && sync
@@ -151,8 +177,9 @@ The USB drive (GPT, passed from macOS to the Ubuntu VM through VirtualBox) then 
 | 4 | root password rejected at login | editing `/etc/shadow` with `sed` did not produce a valid hash | set the password in `make menuconfig` and rebuild |
 | 5 | cannot flash the USB drive from macOS | `disk.img` lives inside the Ubuntu VM | passed the USB drive through to the VM and flashed it there with `dd` |
 | 6 | drag and drop from the VM does not work | VirtualBox Guest Additions limits on Apple Silicon | moved the files through cloud storage |
+| 7 | build stops with `No space left on device` | the VM disk (24 GB) is too small for a Buildroot build | grew the disk to 60 GB (below) |
 
-**Disk space:** the first build stopped with `No space left on device` because the VM disk was 24 GB. I grew it to 60 GB in two steps:
+**Growing the VM disk (problem 7)** in two steps:
 
 ```bash
 # on macOS: grow the virtual disk file
@@ -167,6 +194,8 @@ sudo resize2fs /dev/mapper/ubuntu--vg-ubuntu--lv
 ## What I learned
 
 - How a Linux system is assembled: toolchain, kernel, init, userland and root filesystem
+- How user space reaches the kernel (system calls) and how the kernel is extended at run time (modules and their parameters)
+- Why hardware needs the right driver and subsystems in the kernel, even when the emulator provides the device
 - Cross-compiling for a different CPU architecture and debugging host-specific build failures
 - BusyBox init (`inittab`, `rcS`, ordered `S*` scripts) and serial-console logins
 - Reproducible customization with a rootfs overlay instead of manual changes

@@ -1,0 +1,23 @@
+# ErenOS kernel options (applied on top of Buildroot's QEMU x86_64 kernel config)
+
+# Boot banner: kernel release shows as 6.18.7-ErenOS
+CONFIG_LOCALVERSION="-ErenOS"
+
+# Loadable modules (eren_module.ko)
+CONFIG_MODULES=y
+CONFIG_MODULE_UNLOAD=y
+
+# Networking for QEMU's emulated Intel card (-device e1000), built in, not as modules
+CONFIG_NET=y
+CONFIG_INET=y
+CONFIG_NETDEVICES=y
+CONFIG_ETHERNET=y
+CONFIG_NET_VENDOR_INTEL=y
+CONFIG_E1000=y
+CONFIG_E1000E=y
+CONFIG_PHYLIB=y
+CONFIG_MII=y
+
+# PCI bus, where the network card is found
+CONFIG_PCI=y
+CONFIG_PCIEPORTBUS=y

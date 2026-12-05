@@ -16,6 +16,7 @@ fi
 mkdir -p "$BR_DIR/board/eren/myos"
 rm -rf "$BR_DIR/board/eren/myos/rootfs-overlay"
 cp -a "$ROOT/board/eren/myos/rootfs-overlay" "$BR_DIR/board/eren/myos/"
+cp "$ROOT/configs/linux-erenos.fragment" "$BR_DIR/board/eren/myos/linux.fragment"
 
 cd "$BR_DIR"
 make qemu_x86_64_defconfig
