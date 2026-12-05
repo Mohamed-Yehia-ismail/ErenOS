@@ -1,0 +1,6 @@
+#!/bin/sh
+# Identity card: user, hostname, uptime in minutes, loopback IP
+echo "User: root"
+echo "Hostname: ErenOS"
+echo "Uptime: $(awk '{printf "%d min", $1/60}' /proc/uptime)"
+echo "IP: $(ip addr show lo | grep 'inet ' | awk '{print $2}' | cut -d/ -f1)"

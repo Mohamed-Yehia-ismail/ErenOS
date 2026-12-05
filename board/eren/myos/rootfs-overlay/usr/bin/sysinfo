@@ -1,0 +1,8 @@
+#!/bin/sh
+# System summary: OS, kernel, architecture, CPU model, total RAM
+echo "=== System Information ==="
+echo "OS: ErenOS"
+echo "Kernel: $(uname -r)"
+echo "Arch: $(uname -m)"
+echo "CPU: $(grep 'model name' /proc/cpuinfo | head -1 | cut -d: -f2 | sed 's/^ //')"
+echo "Memory: $(free | grep Mem | awk '{print $2}') KB total"

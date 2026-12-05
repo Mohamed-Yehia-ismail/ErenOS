@@ -1,0 +1,6 @@
+#!/bin/sh
+# Network status: interface, IP, default gateway, ping test
+echo "Interface: lo"
+echo "IP: $(ip addr show lo | grep 'inet ' | awk '{print $2}' | cut -d/ -f1)"
+echo "Gateway: $(ip route | grep default | awk '{print $3}' || echo 'N/A')"
+echo "Ping: $(ping -c 1 127.0.0.1 > /dev/null 2>&1 && echo OK || echo FAIL)"

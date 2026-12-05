@@ -1,0 +1,5 @@
+#!/bin/sh
+# Reboot after a 5-second window to cancel with Ctrl+C
+echo "System will reboot in 5 seconds..."
+sleep 5
+reboot

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Last 20 kernel messages from the boot
+echo "=== Last Boot Messages ==="
+dmesg | tail -20
